@@ -1,0 +1,3 @@
+Date,Input_Records,Quarantined_Records,Extra_Metadata_Records_Removed,Trajectory_Ready_Records,Unique_MMSI,Merged_Metadata_Groups,First_Vessel_Observations,Short_Intervals,Long_Intervals,Speed_Evaluated_Records,Implied_Speed_Above_60_Knots,Implied_Speed_Above_102_2_Knots,Implied_Speed_P95_Knots,Maximum_Implied_Speed_Knots,Output_Size_MiB,Runtime_Seconds
+2026-12-17,4849949,47699,3041,4799209.0,1738.0,3037.0,1738.0,2602438.0,5637.0,2189396.0,97.0,57.0,13.694349272459924,123485.87728177887,123.69,13.52
+2026-12-18,4676025,52280,3698,4620047.0,1653.0,3693.0,1653.0,2599619.0,5538.0,2013237.0,90.0,51.0,13.78926842873208,14409.585771672839,118.0,16.53

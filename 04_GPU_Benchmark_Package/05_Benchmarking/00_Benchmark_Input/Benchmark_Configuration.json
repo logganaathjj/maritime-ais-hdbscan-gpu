@@ -1,0 +1,29 @@
+{
+    "Feature_Configuration": "W09",
+    "Features": [
+        "X_scaled",
+        "Y_scaled",
+        "SOG_scaled_x_0.5",
+        "COG_sin_scaled_x_0.5",
+        "COG_cos_scaled_x_0.5"
+    ],
+    "Input_Dtype": "float32",
+    "CPU_Threads": 1,
+    "Random_Seed": 42,
+    "Sample_Sizes": [
+        10000,
+        25000,
+        50000,
+        100000
+    ],
+    "Repetitions": 3,
+    "KMeans_K": 77,
+    "KMeans_N_Init": 3,
+    "DBSCAN_Epsilon": 0.42921312773027437,
+    "DBSCAN_Min_Samples": 6,
+    "HDBSCAN_Min_Cluster_Size": 50,
+    "HDBSCAN_Min_Samples": 5,
+    "HDBSCAN_Selection_Method": "eom",
+    "Worker_Timeout_Seconds": 180,
+    "Worker_Memory_Limit_GiB": 3.0
+}

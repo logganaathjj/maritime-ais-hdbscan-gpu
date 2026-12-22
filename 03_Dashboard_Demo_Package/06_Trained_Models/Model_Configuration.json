@@ -1,0 +1,25 @@
+{
+    "Training_Date": "2026-12-17",
+    "Validation_Date": "2026-12-18",
+    "Training_Records": 100000,
+    "Validation_Records": 100000,
+    "Projection": "+proj=aeqd +lat_0=56 +lon_0=10.5 +datum=WGS84 +units=m +no_defs",
+    "Spatial_Scale_Km": 25.0,
+    "W09_SOG_Scale_Knots": 10.0,
+    "W09_COG_Weight": 0.25,
+    "Model_Configurations": {
+        "T03_Spatial": {
+            "Min_Cluster_Size": 50,
+            "Min_Samples": 10,
+            "Selection_Method": "eom"
+        },
+        "W09_Spatio_Behavioural": {
+            "Min_Cluster_Size": 50,
+            "Min_Samples": 5,
+            "Selection_Method": "eom"
+        }
+    },
+    "HDBSCAN_Version": "0.8.44",
+    "Scikit_Learn_Version": "1.8.0",
+    "Inference_Method": "approximate_predict"
+}

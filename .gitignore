@@ -1,0 +1,30 @@
+﻿# Python / cache
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Large datasets & binaries (exceed GitHub 100 MB limit)
+*.npy
+*.npz
+*.parquet
+*.zip
+*.tar.gz
+*.7z
+*.log
+
+# Large trained model files (uncomment if >100 MB)
+# *.joblib
+# *.pkl
+
+# Smoke test outputs (optional to skip)
+**/SMOKE_*/
+
+# Raw AIS datasets (>100 MB)
+aisdk-*.csv
+aisdk-*.zip

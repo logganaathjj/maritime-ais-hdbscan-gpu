@@ -1,0 +1,65 @@
+{
+    "Mode": "BENCHMARK",
+    "UTC_Start": "20261221T182701_216610Z",
+    "Feature_Matrix_SHA256": "ec2cb07995a6e3e3e31630c81dc688428bf0e75e7e83ca542c16cd13d93cf0ef",
+    "Original_Stage_7A_Configuration": {
+        "Feature_Configuration": "W09",
+        "Features": [
+            "X_scaled",
+            "Y_scaled",
+            "SOG_scaled_x_0.5",
+            "COG_sin_scaled_x_0.5",
+            "COG_cos_scaled_x_0.5"
+        ],
+        "Input_Dtype": "float32",
+        "CPU_Threads": 1,
+        "Random_Seed": 42,
+        "Sample_Sizes": [
+            10000,
+            25000,
+            50000,
+            100000
+        ],
+        "Repetitions": 3,
+        "KMeans_K": 77,
+        "KMeans_N_Init": 3,
+        "DBSCAN_Epsilon": 0.42921312773027437,
+        "DBSCAN_Min_Samples": 6,
+        "HDBSCAN_Min_Cluster_Size": 50,
+        "HDBSCAN_Min_Samples": 5,
+        "HDBSCAN_Selection_Method": "eom",
+        "Worker_Timeout_Seconds": 180,
+        "Worker_Memory_Limit_GiB": 3.0
+    },
+    "HDBSCAN_Parameters": {
+        "min_cluster_size": 50,
+        "min_samples": 5,
+        "metric": "euclidean",
+        "cluster_selection_method": "eom",
+        "prediction_data": false
+    },
+    "CPU_Threads": 1,
+    "GPU_Graph_Algorithm": "brute_force",
+    "Sample_Sizes": [
+        10000,
+        25000,
+        50000,
+        100000
+    ],
+    "Repetitions": 3,
+    "GPU_Only": false,
+    "CPU_Max_Records": 100000,
+    "Worker_Timeout_Seconds": 300,
+    "Host_Memory_Limit_GiB": 3.0,
+    "Minimum_Free_RAM_GiB": 0.8,
+    "GPU_Timing": "Synchronized device fit; host-device transfers measured separately",
+    "VRAM_Metric": "Sampled device-wide memory from NVML; not per-process VRAM",
+    "Hardware": {
+        "Platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+        "Python": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+        "CPU": "x86_64",
+        "Logical_CPU_Count": 12,
+        "System_RAM_GiB": 7.6804351806640625,
+        "GPU_Information": "NVIDIA GeForce RTX 2070, 621.24, 8192 MiB"
+    }
+}

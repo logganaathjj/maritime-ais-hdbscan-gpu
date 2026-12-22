@@ -1,0 +1,4 @@
+Records,CPU_Completed_Runs,GPU_Completed_Runs,Comparison_Status
+250000,0,3,No complete matched CPU-GPU pair
+500000,0,3,No complete matched CPU-GPU pair
+1000000,0,3,No complete matched CPU-GPU pair

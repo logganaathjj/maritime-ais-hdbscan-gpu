@@ -1,0 +1,3 @@
+Date,Input_Records,Saturated_SOG_Records,Saturated_SOG_Percentage,Model_Ready_Records,Unique_MMSI,Remaining_SOG_Above_60,Number_of_Model_Features,Retention_Percentage,Output_Size_MiB,Runtime_Seconds
+2026-12-17,4799032,1795,0.037403,4797237,1738,651,5,99.962597,316.09,21.73
+2026-12-18,4619910,9153,0.198121,4610757,1653,2266,5,99.801879,304.99,20.55
