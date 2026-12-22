@@ -1,3 +1,0 @@
-Dataset,Raw_Records,Validated_Records,Unique_MMSI,Retained_Percentage,Parquet_Size_MiB,Runtime_Seconds
-aisdk-2026-12-17.csv,17861751,8803492,1738,49.2868,157.91,260.35
-aisdk-2026-12-18.csv,17471158,8512963,1653,48.7258,152.28,232.39

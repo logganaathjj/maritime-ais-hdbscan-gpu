@@ -1,3 +1,0 @@
-Model,Configuration,Records,Features,Min_Cluster_Size,Min_Samples,Clusters,Noise_Records,Noise_Percentage,Cluster_Coverage_Percentage,Training_Time_Seconds,Peak_Process_RSS_MiB,Fit_RSS_Increase_MiB,Training_Throughput_Records_Per_Second,Evaluation_Records,Silhouette_Evaluated_Records,Silhouette,Silhouette_Status,Sampled_DBCV,DBCV_Status
-CPU_HDBSCAN,Spatial,10000,2,50,10,42,4857,48.57,51.43,0.344394,210.77,4.35,29036.49,5000,2625,0.5416024330309085,Completed,0.2080855789219038,Completed
-CPU_HDBSCAN,Spatio_Behavioural,10000,5,50,10,4,375,3.75,96.25,0.546638,219.2,2.35,18293.65,5000,4813,0.09267625974838378,Completed,0.08697072004545538,Completed

@@ -1,3 +1,0 @@
-Date,Input_Records,Exact_Duplicates_Removed,Duplicate_Percentage,Remaining_Records,Unique_MMSI,Timestamp_Collision_Groups,Records_In_Collision_Groups,Extra_Same_Timestamp_Records,Position_Variation_Groups,Movement_Only_Variation_Groups,Metadata_Only_Variation_Groups,Output_Size_MiB,Runtime_Seconds
-2026-12-17,8803492,3953543,44.9088,4849949,1738,26721,53777,27056,17429,6255,3037,89.42,5.35
-2026-12-18,8512963,3836938,45.0717,4676025,1653,29645,59671,30026,19175,6777,3693,85.98,5.11
