@@ -1,5 +1,4 @@
 from pathlib import Path
-import json
 import time
 
 import numpy as np
@@ -25,10 +24,8 @@ st.set_page_config(
 
 BASE_DIR = Path(__file__).resolve().parent
 
-TABLE_DIR = BASE_DIR / "07_Results_and_Visualization" / "Tables"
+TABLE_DIR = BASE_DIR.parent / "Results_and_Visualization" / "Tables"
 MODEL_DIR = BASE_DIR / "06_Trained_Models"
-ASSETS_DIR = BASE_DIR / "08_Dashboard_Assets"
-COASTLINE_FILE = ASSETS_DIR / "ne_50m_coastline.geojson"
 
 VALIDATION_FILE = (
     BASE_DIR
@@ -43,6 +40,16 @@ VESSEL_FILE = (
     / "03_Anomaly_Investigation"
     / "Selected_Vessel_Full_Predictions.parquet"
 )
+
+PAGES = [
+    "Overview & Pipeline",
+    "Interactive Maritime Map",
+    "Traffic Corridor Discovery",
+    "Models & Benchmarks",
+    "Live Inference",
+    "Vessel Investigation Profile",
+    "Vessel Playback Simulation",
+]
 
 COLORS = {
     "Both_Models_Noise": "#D1495B",
@@ -71,7 +78,82 @@ st.markdown("""
 
 
 # ============================================================
-# 2. CACHED DATA AND MODELS
+# 2. NAVIGATION & CROSS-PAGE STATE HELPERS
+# ============================================================
+
+if "nav_page" not in st.session_state or st.session_state["nav_page"] not in PAGES:
+    st.session_state["nav_page"] = PAGES[0]
+
+if "shared_mmsi" not in st.session_state:
+    st.session_state["shared_mmsi"] = None
+
+if "prefill_obs" not in st.session_state:
+    st.session_state["prefill_obs"] = None
+
+if "prefill_counter" not in st.session_state:
+    st.session_state["prefill_counter"] = 0
+
+
+def navigate_to(target_page):
+    st.session_state["nav_page"] = target_page
+
+
+def sync_mmsi(source_key):
+    st.session_state["shared_mmsi"] = st.session_state[source_key]
+
+
+def ensure_mmsi_widget_state(widget_key, mmsi_list):
+    if st.session_state.get("shared_mmsi") not in mmsi_list:
+        st.session_state["shared_mmsi"] = mmsi_list[0]
+    st.session_state[widget_key] = st.session_state["shared_mmsi"]
+
+
+def jump_to_playback(mmsi):
+    st.session_state["shared_mmsi"] = mmsi
+    st.session_state["playback_mmsi_select"] = mmsi
+    st.session_state["nav_page"] = "Vessel Playback Simulation"
+
+
+def jump_to_inference(obs_dict):
+    st.session_state["prefill_obs"] = obs_dict
+    st.session_state["prefill_counter"] += 1
+    st.session_state["nav_page"] = "Live Inference"
+
+
+def clear_prefill():
+    st.session_state["prefill_obs"] = None
+    st.session_state["prefill_counter"] += 1
+
+
+def render_page_footer(current_page):
+    idx = PAGES.index(current_page)
+    st.divider()
+    left, _, right = st.columns([2, 3, 2])
+    with left:
+        if idx > 0:
+            prev_page = PAGES[idx - 1]
+            st.button(
+                f"← {prev_page}",
+                key=f"prev_btn_{idx}",
+                on_click=navigate_to,
+                args=(prev_page,),
+                use_container_width=True,
+            )
+    with right:
+        if idx < len(PAGES) - 1:
+            next_page = PAGES[idx + 1]
+            st.button(
+                f"{next_page} →",
+                key=f"next_btn_{idx}",
+                type="primary",
+                on_click=navigate_to,
+                args=(next_page,),
+                use_container_width=True,
+            )
+
+
+# ============================================================
+# 3. CACHED DATA AND MODELS
 # ============================================================
 
 @st.cache_data
@@ -87,14 +169,6 @@ def load_table(filename):
 @st.cache_data
 def load_vessel_cases():
     return pd.read_parquet(VESSEL_FILE)
-
-
-@st.cache_data
-def load_coastline():
-    if COASTLINE_FILE.exists():
-        with open(COASTLINE_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return None
 
 
 @st.cache_data
@@ -213,7 +287,7 @@ def load_projection():
 
 
 # ============================================================
-# 3. FEATURE TRANSFORMATION & HELPERS
+# 4. FEATURE TRANSFORMATION & PLOT HELPERS
 # ============================================================
 
 def transform_input(latitude, longitude, sog, cog):
@@ -267,36 +341,23 @@ def movement_map(data, color_column, title):
     )
     fig.update_traces(marker=dict(size=4, opacity=0.65))
     fig.update_layout(
-        height=650,
+        height=620,
         template="plotly_white",
         legend_title="Category",
-        margin=dict(l=30, r=30, t=60, b=30)
+        margin=dict(l=30, r=30, t=60, b=45)
     )
     fig.update_yaxes(scaleanchor="x", scaleratio=1)
     return fig
 
 
 # ============================================================
-# 4. SIDEBAR NAVIGATION
+# 5. SIDEBAR NAVIGATION
 # ============================================================
 
 st.sidebar.title("⚓ Maritime AIS")
 st.sidebar.caption("Traffic corridor discovery and vessel movement investigation")
 
-page = st.sidebar.radio(
-    "Navigation",
-    [
-        "Project Overview",
-        "Interactive Maritime Map",
-        "Traffic Corridor Discovery",
-        "Vessel Investigation Profile",
-        "Vessel Playback Simulation",
-        "Live Inference",
-        "Data Processing Pipeline",
-        "Model Comparison",
-        "Performance Benchmark"
-    ]
-)
+page = st.sidebar.radio("Navigation", PAGES, key="nav_page")
 
 st.sidebar.divider()
 st.sidebar.write("**Study period**")
@@ -306,10 +367,10 @@ st.sidebar.write("Local CPU + RTX 2070 GPU (WSL2)")
 
 
 # ============================================================
-# 5. PROJECT OVERVIEW
+# 6. OVERVIEW & PIPELINE (MERGED)
 # ============================================================
 
-if page == "Project Overview":
+if page == "Overview & Pipeline":
 
     st.title("Maritime AIS Discovery")
     st.markdown(
@@ -323,41 +384,76 @@ if page == "Project Overview":
     col3.metric("Candidate corridors", "198")
     col4.metric("Validation vessels", "1,378")
 
-    st.subheader("Next-day temporal validation")
-    temporal = load_table("27_Temporal_Validation_Summary.csv")
-    display_columns = [
-        "Configuration",
-        "Training_Clusters",
-        "Active_Validation_Clusters",
-        "Validation_Noise_Percentage",
-        "Validation_Coverage_Percentage",
-        "Inference_Throughput_Records_Per_Second"
-    ]
-    st.dataframe(temporal[display_columns].round(3), hide_index=True, use_container_width=True)
-
-    noise = load_validation()["Review_Category"].value_counts().reset_index()
-    noise.columns = ["Category", "Observations"]
-
-    fig = px.pie(
-        noise,
-        names="Category",
-        values="Observations",
-        color="Category",
-        color_discrete_map=COLORS,
-        hole=0.45,
-        title="Joint Noise Screening Results"
-    )
-    fig.update_layout(height=450, template="plotly_white")
-    st.plotly_chart(fig, use_container_width=True)
-
     st.info(
         "Noise observations indicate a lack of assignment to learned clusters. "
-        "They do not establish suspicious or illegal activity."
+        "They do not establish suspicious or illegal activity—only candidates for human review."
     )
+
+    left_col, right_col = st.columns([1.15, 1])
+
+    with left_col:
+        # Keep the funnel strictly in observation units so every stage scales visibly
+        funnel_df = pd.DataFrame({
+            "Stage": [
+                "Raw AIS Observations",
+                "Model-Ready After Screening",
+                "GPU Benchmark Matrix (W09)",
+            ],
+            "Count": [35332909, 9407994, 1000000]
+        })
+        fig_funnel = go.Figure(go.Funnel(
+            y=funnel_df["Stage"],
+            x=funnel_df["Count"],
+            textinfo="value+percent initial",
+            marker=dict(color=["#102B40", "#153C59", "#149C95"])
+        ))
+        fig_funnel.update_layout(
+            title="Observation Reduction Funnel (Stages 1–5B)",
+            height=400,
+            template="plotly_white"
+        )
+        st.plotly_chart(fig_funnel, use_container_width=True)
+
+    with right_col:
+        noise = load_validation()["Review_Category"].value_counts().reset_index()
+        noise.columns = ["Category", "Observations"]
+
+        fig_donut = px.pie(
+            noise,
+            names="Category",
+            values="Observations",
+            color="Category",
+            color_discrete_map=COLORS,
+            hole=0.45,
+            title="Joint Noise Screening Results (Next-Day Validation)"
+        )
+        fig_donut.update_layout(height=400, template="plotly_white")
+        st.plotly_chart(fig_donut, use_container_width=True)
+
+    st.subheader("Complete Pipeline Stage Status")
+    stages = [
+        ("1–2", "Project setup, data acquisition & audit", "Completed", "35,332,909 raw AIS rows ingested"),
+        ("3", "Data preprocessing & quality screening", "Completed", "Filtered to 9,407,994 valid observations"),
+        ("4", "Exploratory Data Analysis", "Completed", "Spatial, speed, and heading distributions"),
+        ("5A", "Feature engineering", "Completed", "AEQD projection + W09 spatio-behavioural scaling"),
+        ("5B", "Experimental sampling", "Completed", "1,000,000-row float32 matrix built"),
+        ("6A–6D", "HDBSCAN development & model confirmation", "Completed", "T03 Spatial & W09 models saved"),
+        ("7A", "CPU comparative benchmark", "Completed", "Single-threaded CPU baseline completed"),
+        ("7B", "GPU benchmark", "Completed", "RTX 2070 cuML scaled to 1,000,000 rows"),
+        ("7C", "CPU–GPU performance comparison", "Completed", "5.38× peak speedup at 100k rows"),
+        ("8A", "Temporal validation", "Completed", "Next-day generalization on 1,378 vessels"),
+        ("8B", "Traffic corridor identification", "Completed", "198 candidate maritime corridors"),
+        ("8C", "Anomalous vessel isolation", "Completed", "Joint noise screening & case rankings"),
+        ("9", "Maritime AIS Dashboard", "Completed", "Interactive Streamlit demo deployed"),
+    ]
+    stage_df = pd.DataFrame(stages, columns=["Stage", "Process", "Status", "Key Output"])
+    st.dataframe(stage_df, hide_index=True, use_container_width=True, height=495)
+
+    render_page_footer(page)
 
 
 # ============================================================
-# 6. INTERACTIVE MARITIME MAP (NEW)
+# 7. INTERACTIVE MARITIME MAP
 # ============================================================
 
 elif page == "Interactive Maritime Map":
@@ -412,7 +508,7 @@ elif page == "Interactive Maritime Map":
     )
     fig.update_traces(marker=dict(size=4, opacity=0.7))
     fig.update_layout(
-        height=680,
+        height=660,
         margin=dict(l=0, r=0, t=50, b=0),
         legend_title="Category"
     )
@@ -423,9 +519,11 @@ elif page == "Interactive Maritime Map":
     m2.metric("Unique vessels (sample)", f"{filtered['MMSI'].nunique():,}")
     m3.metric("Mean speed (knots)", f"{filtered['SOG'].mean():.2f}")
 
+    render_page_footer(page)
+
 
 # ============================================================
-# 7. TRAFFIC CORRIDOR DISCOVERY
+# 8. TRAFFIC CORRIDOR DISCOVERY
 # ============================================================
 
 elif page == "Traffic Corridor Discovery":
@@ -496,9 +594,365 @@ elif page == "Traffic Corridor Discovery":
         use_container_width=True
     )
 
+    render_page_footer(page)
+
 
 # ============================================================
-# 8. VESSEL INVESTIGATION PROFILE (ENHANCED)
+# 9. MODELS & BENCHMARKS (MERGED: COMPARISON + STAGES 7A/7C/7B)
+# ============================================================
+
+elif page == "Models & Benchmarks":
+
+    st.title("Models & Benchmarks")
+    st.caption(
+        "Next-day model validation (T03 Spatial vs. W09 Spatio-Behavioural) and compute scaling "
+        "(Stages 7A, 7C, and 7B · NVIDIA GeForce RTX 2070, 8 GB VRAM via WSL2 Ubuntu | RAPIDS cuML)"
+    )
+
+    tab_val, tab_cpu, tab_compare, tab_gpu = st.tabs([
+        "T03 vs. W09 (Validation)",
+        "Stage 7A: CPU Baselines",
+        "Stage 7C: CPU vs. GPU",
+        "Stage 7B: GPU Scale (250k–1M)"
+    ])
+
+    # --- Tab 1: T03 Spatial vs. W09 Spatio-Behavioural ---
+    with tab_val:
+        temporal = load_table("27_Temporal_Validation_Summary.csv")
+        st.dataframe(temporal.round(3), hide_index=True, use_container_width=True)
+
+        c1, c2 = st.columns(2)
+        with c1:
+            fig_cov = px.bar(
+                temporal,
+                x="Configuration",
+                y=["Validation_Coverage_Percentage", "Validation_Noise_Percentage"],
+                barmode="group",
+                title="Coverage vs. Noise Percentage by Configuration",
+                labels={"value": "Percentage (%)", "variable": "Metric"}
+            )
+            fig_cov.update_layout(template="plotly_white")
+            st.plotly_chart(fig_cov, use_container_width=True)
+
+        with c2:
+            fig_thr = px.bar(
+                temporal,
+                x="Configuration",
+                y="Inference_Throughput_Records_Per_Second",
+                color="Configuration",
+                title="Inference Throughput (records / second)",
+                text_auto=".0f"
+            )
+            fig_thr.update_layout(template="plotly_white", showlegend=False)
+            st.plotly_chart(fig_thr, use_container_width=True)
+
+    # --- Tab 2: Stage 7A CPU Comparative Benchmark ---
+    with tab_cpu:
+        benchmark = load_table("26_CPU_Comparative_Benchmark_Summary.csv")
+        runtime_fig = px.line(
+            benchmark.sort_values("Records"),
+            x="Records", y="Median_Training_Time_Seconds",
+            color="Model", markers=True,
+            title="CPU Training Time Comparison"
+        )
+        runtime_fig.update_layout(template="plotly_white")
+
+        memory_fig = px.line(
+            benchmark.sort_values("Records"),
+            x="Records", y="Median_Peak_RSS_MiB",
+            color="Model", markers=True,
+            title="CPU Peak Memory Comparison"
+        )
+        memory_fig.update_layout(template="plotly_white")
+
+        col1, col2 = st.columns(2)
+        with col1:
+            st.plotly_chart(runtime_fig, use_container_width=True)
+        with col2:
+            st.plotly_chart(memory_fig, use_container_width=True)
+
+        st.subheader("CPU benchmark results")
+        st.dataframe(benchmark.round(4), hide_index=True, use_container_width=True)
+
+    # --- Tab 3: Stage 7C Matched CPU vs. GPU Comparison ---
+    with tab_compare:
+        comp_df, _ = load_gpu_benchmarks()
+        row_100k = comp_df[comp_df["Records"] == 100000].iloc[0]
+
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Peak speedup (100k)", f"{row_100k['Fit_Speedup_CPU_over_GPU']:.2f}×")
+        k2.metric("100k GPU fit time", f"{row_100k['GPU_Median_Fit_Seconds']:.2f} s")
+        k3.metric("100k CPU fit time", f"{row_100k['CPU_Median_Fit_Seconds']:.2f} s")
+        k4.metric("100k ARI (Joint Clustered)", f"{row_100k['ARI_Joint_Clustered']:.3f}")
+
+        time_melt = comp_df.melt(
+            id_vars="Records",
+            value_vars=["CPU_Median_Fit_Seconds", "GPU_Median_Fit_Seconds"],
+            var_name="Device",
+            value_name="Median Fit Time (s)"
+        )
+        time_melt["Device"] = time_melt["Device"].replace({
+            "CPU_Median_Fit_Seconds": "CPU (1 thread)",
+            "GPU_Median_Fit_Seconds": "GPU (RTX 2070 cuML)"
+        })
+
+        fig_time = px.line(
+            time_melt, x="Records", y="Median Fit Time (s)",
+            color="Device", markers=True,
+            title="Matched CPU vs. GPU Fit Time (10k–100k)"
+        )
+        fig_time.update_layout(template="plotly_white")
+
+        fig_speedup = px.bar(
+            comp_df,
+            x=comp_df["Records"].map(lambda x: f"{int(x):,}"),
+            y="Fit_Speedup_CPU_over_GPU",
+            text=comp_df["Fit_Speedup_CPU_over_GPU"].map(lambda x: f"{x:.2f}×"),
+            labels={"x": "Records", "Fit_Speedup_CPU_over_GPU": "Speedup (CPU / GPU)"},
+            title="GPU Speedup Factor Over Single-Threaded CPU"
+        )
+        fig_speedup.add_hline(y=1.0, line_dash="dash", line_color="#D1495B", annotation_text="Break-even (1.0×)")
+        fig_speedup.update_traces(textposition="outside", marker_color="#149C95")
+        fig_speedup.update_layout(template="plotly_white")
+
+        r1c1, r1c2 = st.columns(2)
+        with r1c1:
+            st.plotly_chart(fig_time, use_container_width=True)
+        with r1c2:
+            st.plotly_chart(fig_speedup, use_container_width=True)
+
+        fig_ari = px.line(
+            comp_df,
+            x="Records",
+            y=["ARI_All", "ARI_Joint_Clustered", "Clustered_Jaccard"],
+            markers=True,
+            title="CPU vs. GPU Clustering Agreement",
+            labels={"value": "Score", "variable": "Metric"}
+        )
+        fig_ari.update_yaxes(range=[0.7, 1.05])
+        fig_ari.update_layout(template="plotly_white")
+
+        noise_melt = comp_df.melt(
+            id_vars="Records",
+            value_vars=["CPU_Noise_Percentage", "GPU_Noise_Percentage"],
+            var_name="Device",
+            value_name="Noise (%)"
+        )
+        noise_melt["Device"] = noise_melt["Device"].replace({
+            "CPU_Noise_Percentage": "CPU HDBSCAN",
+            "GPU_Noise_Percentage": "GPU cuML HDBSCAN"
+        })
+        fig_noise = px.bar(
+            noise_melt,
+            x=noise_melt["Records"].map(lambda x: f"{int(x):,}"),
+            y="Noise (%)",
+            color="Device",
+            barmode="group",
+            title="Noise Percentage Comparison (CPU vs. GPU)",
+            labels={"x": "Records"}
+        )
+        fig_noise.update_layout(template="plotly_white")
+
+        r2c1, r2c2 = st.columns(2)
+        with r2c1:
+            st.plotly_chart(fig_ari, use_container_width=True)
+        with r2c2:
+            st.plotly_chart(fig_noise, use_container_width=True)
+
+        st.subheader("Stage 7C comparison table")
+        st.dataframe(comp_df.round(4), hide_index=True, use_container_width=True)
+
+    # --- Tab 4: Stage 7B GPU-Only Scalability ---
+    with tab_gpu:
+        _, scale_df = load_gpu_benchmarks()
+        row_1m = scale_df[scale_df["Records"] == 1000000].iloc[0]
+
+        g1, g2, g3, g4 = st.columns(4)
+        g1.metric("1M GPU fit time", f"{row_1m['Median_Training_Time_Seconds']:.1f} s")
+        g2.metric("1M throughput", f"{row_1m['Median_Training_Throughput']:,.0f} rows/s")
+        g3.metric("1M peak VRAM", f"{row_1m['Median_GPU_Device_Used_VRAM_Peak_MiB']:.0f} MiB")
+        g4.metric("1M clusters found", f"{int(row_1m['Clusters']):,}")
+
+        fig_scale = px.line(
+            scale_df, x="Records", y="Median_Training_Time_Seconds",
+            markers=True,
+            text=scale_df["Median_Training_Time_Seconds"].map(lambda x: f"{x:.1f}s"),
+            title="GPU HDBSCAN Fit Time Scaling (250k–1M)",
+            labels={"Median_Training_Time_Seconds": "Median Fit Time (s)"}
+        )
+        fig_scale.update_traces(textposition="top center", line_color="#149C95")
+        fig_scale.update_layout(template="plotly_white")
+
+        fig_vram = go.Figure()
+        fig_vram.add_trace(go.Bar(
+            name="Peak Used VRAM (MiB)",
+            x=scale_df["Records"].map(lambda x: f"{int(x):,}"),
+            y=scale_df["Median_GPU_Device_Used_VRAM_Peak_MiB"],
+            text=scale_df["Median_GPU_Device_Used_VRAM_Peak_MiB"].map(lambda x: f"{x:.0f} MiB"),
+            textposition="outside", marker_color="#153C59"
+        ))
+        fig_vram.add_trace(go.Bar(
+            name="VRAM Increase (MiB)",
+            x=scale_df["Records"].map(lambda x: f"{int(x):,}"),
+            y=scale_df["Median_GPU_Device_Used_VRAM_Increase_MiB"],
+            text=scale_df["Median_GPU_Device_Used_VRAM_Increase_MiB"].map(lambda x: f"{x:.0f} MiB"),
+            textposition="outside", marker_color="#548BCB"
+        ))
+        fig_vram.update_layout(
+            barmode="group",
+            title="GPU VRAM Usage (8,192 MiB Total)",
+            xaxis_title="Records",
+            yaxis_title="Memory (MiB)",
+            template="plotly_white"
+        )
+
+        s1, s2 = st.columns(2)
+        with s1:
+            st.plotly_chart(fig_scale, use_container_width=True)
+        with s2:
+            st.plotly_chart(fig_vram, use_container_width=True)
+
+        st.subheader("Stage 7B GPU scalability table")
+        st.dataframe(scale_df.round(4), hide_index=True, use_container_width=True)
+
+    render_page_footer(page)
+
+
+# ============================================================
+# 10. LIVE INFERENCE
+# ============================================================
+
+elif page == "Live Inference":
+
+    st.title("Live Vessel Observation Inference")
+
+    spatial_model, behaviour_model = load_models()
+    data = load_validation()
+
+    st.write("Select a recorded reference observation or modify its parameters to test both models.")
+
+    scenario = st.selectbox(
+        "Reference observation",
+        ["Both_Models_Assigned", "Both_Models_Noise", "Spatial_Only_Noise", "Behavioural_Only_Noise"],
+        on_change=clear_prefill,
+    )
+
+    reference = data[data["Review_Category"] == scenario].iloc[0]
+
+    test_spatial, test_behaviour, _, _ = transform_input(
+        float(reference["Latitude"]),
+        float(reference["Longitude"]),
+        float(reference["SOG"]),
+        float(reference["COG"])
+    )
+
+    expected_spatial = reference[["X_scaled", "Y_scaled"]].to_numpy(dtype=float)
+    expected_behaviour = reference[
+        ["X_scaled", "Y_scaled", "SOG_scaled", "COG_sin_scaled", "COG_cos_scaled"]
+    ].to_numpy(dtype=float)
+    expected_behaviour[2:] *= 0.5
+
+    compatible = (
+        np.allclose(test_spatial[0], expected_spatial, atol=1e-4)
+        and np.allclose(test_behaviour[0], expected_behaviour, atol=1e-4)
+    )
+
+    if not compatible:
+        st.error("Feature transformation mismatch. Check Stage 5A and W09 configuration.")
+        st.stop()
+
+    prefill = st.session_state.get("prefill_obs")
+    if prefill is not None:
+        st.info(
+            f"Loaded observation from **MMSI {prefill['MMSI']}** ({prefill['Category']}). "
+            "Click **Run Live Inference** below, or change the reference dropdown to reset."
+        )
+        init_lat = float(prefill["Latitude"])
+        init_lon = float(prefill["Longitude"])
+        init_sog = float(prefill["SOG"])
+        init_cog = float(prefill["COG"]) % 360.0
+    else:
+        st.success("Feature transformation verification passed.")
+        init_lat = float(reference["Latitude"])
+        init_lon = float(reference["Longitude"])
+        init_sog = float(reference["SOG"])
+        init_cog = float(reference["COG"]) % 360.0
+
+    key_suffix = f"{scenario}_{st.session_state['prefill_counter']}"
+
+    with st.form("inference_form"):
+        col1, col2 = st.columns(2)
+        latitude = col1.number_input("Latitude (°N)", min_value=53.0, max_value=59.0, value=init_lat, format="%.6f", key=f"lat_{key_suffix}")
+        longitude = col2.number_input("Longitude (°E)", min_value=3.0, max_value=18.0, value=init_lon, format="%.6f", key=f"lon_{key_suffix}")
+        sog = col1.number_input("Speed over ground (knots)", min_value=0.5, max_value=102.2, value=init_sog, format="%.2f", key=f"sog_{key_suffix}")
+        cog = col2.number_input("Course over ground (degrees)", min_value=0.0, max_value=360.0, value=init_cog, format="%.2f", key=f"cog_{key_suffix}")
+        submitted = st.form_submit_button("Run Live Inference", type="primary")
+
+    if submitted:
+        if not (53 <= latitude < 59 and 3 <= longitude < 18 and 0.5 <= sog < 102.2 and 0 <= cog < 360):
+            st.error("Input is outside the model's preprocessing limits.")
+            st.stop()
+
+        X_spatial, X_behaviour, east_km, north_km = transform_input(latitude, longitude, sog, cog)
+
+        start = time.perf_counter()
+        spatial_label, spatial_strength = approximate_predict(spatial_model, X_spatial)
+        behaviour_label, behaviour_strength = approximate_predict(behaviour_model, X_behaviour)
+        elapsed_ms = (time.perf_counter() - start) * 1000
+
+        spatial_label = int(spatial_label[0])
+        behaviour_label = int(behaviour_label[0])
+        spatial_noise = spatial_label == -1
+        behaviour_noise = behaviour_label == -1
+
+        col1, col2, col3 = st.columns(3)
+        col1.metric("Spatial prediction", "Noise" if spatial_noise else f"Cluster {spatial_label}")
+        col2.metric("Behavioural prediction", "Noise" if behaviour_noise else f"Cluster {behaviour_label}")
+        col3.metric("Model inference time", f"{elapsed_ms:.2f} ms")
+
+        st.write("**Spatial membership strength:**", round(float(spatial_strength[0]), 4))
+        st.write("**Behavioural membership strength:**", round(float(behaviour_strength[0]), 4))
+
+        if spatial_noise and behaviour_noise:
+            st.warning("Both models returned noise. Prioritise for further review.")
+        elif spatial_noise:
+            st.warning("Spatial-only noise. Position does not fit the learned spatial clusters.")
+        elif behaviour_noise:
+            st.warning("Behavioural-only noise. The spatial model assigns a cluster, but the combined model does not.")
+        else:
+            st.success("Both models returned cluster assignments.")
+
+        background = data.sample(min(20000, len(data)), random_state=42)
+        fig = go.Figure()
+        fig.add_trace(go.Scattergl(
+            x=background["East_km"], y=background["North_km"],
+            mode="markers", name="Recorded AIS observations",
+            marker=dict(size=3, color="#7899AC", opacity=0.22)
+        ))
+        fig.add_trace(go.Scatter(
+            x=[east_km], y=[north_km],
+            mode="markers", name="Input observation",
+            marker=dict(size=18, symbol="star", color="#D1495B")
+        ))
+        fig.update_layout(
+            title="Input Position Relative to Historical AIS",
+            height=580, template="plotly_white",
+            xaxis_title="East displacement (km)",
+            yaxis_title="North displacement (km)"
+        )
+        fig.update_yaxes(scaleanchor="x", scaleratio=1)
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.caption(
+            "This is on-demand inference using stored models, not a live AIS feed. "
+            "Membership strength is not anomaly probability."
+        )
+
+    render_page_footer(page)
+
+
+# ============================================================
+# 11. VESSEL INVESTIGATION PROFILE
 # ============================================================
 
 elif page == "Vessel Investigation Profile":
@@ -523,13 +977,63 @@ elif page == "Vessel Investigation Profile":
             use_container_width=True
         )
 
-    selected_mmsi = st.selectbox("Select vessel MMSI", cases["MMSI"].tolist())
+    mmsi_list = cases["MMSI"].tolist()
+    ensure_mmsi_widget_state("profile_mmsi_select", mmsi_list)
+
+    sel_col, btn1_col, btn2_col = st.columns([2, 1.1, 1.1])
+    with sel_col:
+        selected_mmsi = st.selectbox(
+            "Select vessel MMSI",
+            mmsi_list,
+            key="profile_mmsi_select",
+            on_change=sync_mmsi,
+            args=("profile_mmsi_select",),
+        )
+
     full = load_vessel_cases()
     vessel = full[full["MMSI"].astype(str) == str(selected_mmsi)].copy()
 
     if vessel.empty:
         st.warning("No matching vessel observations.")
         st.stop()
+
+    valid_obs = vessel[
+        (vessel["Latitude"] >= 53) & (vessel["Latitude"] < 59)
+        & (vessel["Longitude"] >= 3) & (vessel["Longitude"] < 18)
+        & (vessel["SOG"] >= 0.5) & (vessel["SOG"] < 102.2)
+        & (vessel["COG"].notna())
+    ]
+
+    with btn1_col:
+        st.write("")
+        st.button(
+            "▶ Replay on Map",
+            key="btn_jump_playback",
+            type="primary",
+            on_click=jump_to_playback,
+            args=(selected_mmsi,),
+            use_container_width=True,
+        )
+
+    with btn2_col:
+        st.write("")
+        if not valid_obs.empty:
+            sample_row = valid_obs.iloc[0]
+            obs_payload = {
+                "MMSI": selected_mmsi,
+                "Latitude": float(sample_row["Latitude"]),
+                "Longitude": float(sample_row["Longitude"]),
+                "SOG": float(sample_row["SOG"]),
+                "COG": float(sample_row["COG"]) % 360.0,
+                "Category": str(sample_row["Review_Category"]),
+            }
+            st.button(
+                "⚡ Score in Live Inference",
+                key="btn_jump_inference",
+                on_click=jump_to_inference,
+                args=(obs_payload,),
+                use_container_width=True,
+            )
 
     case_row = cases[cases["MMSI"] == selected_mmsi]
     ship_type = (
@@ -561,7 +1065,7 @@ elif page == "Vessel Investigation Profile":
             color_discrete_map=COLORS,
             title="Classification Breakdown"
         )
-        fig_cat.update_layout(height=320, template="plotly_white", showlegend=False)
+        fig_cat.update_layout(height=300, template="plotly_white", showlegend=False)
         st.plotly_chart(fig_cat, use_container_width=True)
 
         fig_sog = px.histogram(
@@ -574,7 +1078,6 @@ elif page == "Vessel Investigation Profile":
         fig_sog.update_layout(height=300, template="plotly_white")
         st.plotly_chart(fig_sog, use_container_width=True)
 
-    # Heading (COG) Polar Rose Chart
     bins = np.arange(0, 361, 15)
     hist_counts, _ = np.histogram(vessel["COG"].dropna() % 360, bins=bins)
     fig_cog = go.Figure(
@@ -599,9 +1102,11 @@ elif page == "Vessel Investigation Profile":
     st.subheader("Detailed case statistics")
     st.dataframe(case_row.round(4), hide_index=True, use_container_width=True)
 
+    render_page_footer(page)
+
 
 # ============================================================
-# 9. VESSEL PLAYBACK SIMULATION (NEW)
+# 12. VESSEL PLAYBACK SIMULATION
 # ============================================================
 
 elif page == "Vessel Playback Simulation":
@@ -616,8 +1121,17 @@ elif page == "Vessel Playback Simulation":
     cases = load_table("37_Detailed_Vessel_Case_Analysis.csv")
     full = load_vessel_cases()
 
+    mmsi_list = cases["MMSI"].tolist()
+    ensure_mmsi_widget_state("playback_mmsi_select", mmsi_list)
+
     c1, c2, c3 = st.columns([2, 1, 1])
-    selected_mmsi = c1.selectbox("Select vessel MMSI to replay", cases["MMSI"].tolist(), key="playback_mmsi")
+    selected_mmsi = c1.selectbox(
+        "Select vessel MMSI to replay",
+        mmsi_list,
+        key="playback_mmsi_select",
+        on_change=sync_mmsi,
+        args=("playback_mmsi_select",),
+    )
     max_frames = c2.slider("Max playback frames", min_value=20, max_value=150, value=60, step=10)
     map_style = c3.selectbox("Basemap style", ["carto-positron", "open-street-map", "carto-darkmatter"], key="playback_style")
 
@@ -632,7 +1146,6 @@ elif page == "Vessel Playback Simulation":
     else:
         vessel = vessel.reset_index(drop=True)
 
-    # Downsample evenly so animation stays smooth in the browser
     step = max(1, len(vessel) // max_frames)
     sampled = vessel.iloc[::step].reset_index(drop=True)
     if len(sampled) < 2:
@@ -757,401 +1270,4 @@ elif page == "Vessel Playback Simulation":
         + (f" (sorted by `{ts_col}`)." if ts_col else " (sorted by recorded row order).")
     )
 
-
-# ============================================================
-# 10. LIVE INFERENCE
-# ============================================================
-
-elif page == "Live Inference":
-
-    st.title("Live Vessel Observation Inference")
-
-    spatial_model, behaviour_model = load_models()
-    data = load_validation()
-
-    st.write("Select a recorded reference observation or modify its parameters to test both models.")
-
-    scenario = st.selectbox(
-        "Reference observation",
-        ["Both_Models_Assigned", "Both_Models_Noise", "Spatial_Only_Noise", "Behavioural_Only_Noise"]
-    )
-
-    reference = data[data["Review_Category"] == scenario].iloc[0]
-
-    test_spatial, test_behaviour, _, _ = transform_input(
-        float(reference["Latitude"]),
-        float(reference["Longitude"]),
-        float(reference["SOG"]),
-        float(reference["COG"])
-    )
-
-    expected_spatial = reference[["X_scaled", "Y_scaled"]].to_numpy(dtype=float)
-    expected_behaviour = reference[
-        ["X_scaled", "Y_scaled", "SOG_scaled", "COG_sin_scaled", "COG_cos_scaled"]
-    ].to_numpy(dtype=float)
-    expected_behaviour[2:] *= 0.5
-
-    compatible = (
-        np.allclose(test_spatial[0], expected_spatial, atol=1e-4)
-        and np.allclose(test_behaviour[0], expected_behaviour, atol=1e-4)
-    )
-
-    if not compatible:
-        st.error("Feature transformation mismatch. Check Stage 5A and W09 configuration.")
-        st.stop()
-
-    st.success("Feature transformation verification passed.")
-
-    with st.form("inference_form"):
-        col1, col2 = st.columns(2)
-        latitude = col1.number_input("Latitude (°N)", min_value=53.0, max_value=59.0, value=float(reference["Latitude"]), format="%.6f", key=f"lat_{scenario}")
-        longitude = col2.number_input("Longitude (°E)", min_value=3.0, max_value=18.0, value=float(reference["Longitude"]), format="%.6f", key=f"lon_{scenario}")
-        sog = col1.number_input("Speed over ground (knots)", min_value=0.5, max_value=102.2, value=float(reference["SOG"]), format="%.2f", key=f"sog_{scenario}")
-        cog = col2.number_input("Course over ground (degrees)", min_value=0.0, max_value=360.0, value=float(reference["COG"]), format="%.2f", key=f"cog_{scenario}")
-        submitted = st.form_submit_button("Run Live Inference", type="primary")
-
-    if submitted:
-        if not (53 <= latitude < 59 and 3 <= longitude < 18 and 0.5 <= sog < 102.2 and 0 <= cog < 360):
-            st.error("Input is outside the model's preprocessing limits.")
-            st.stop()
-
-        X_spatial, X_behaviour, east_km, north_km = transform_input(latitude, longitude, sog, cog)
-
-        start = time.perf_counter()
-        spatial_label, spatial_strength = approximate_predict(spatial_model, X_spatial)
-        behaviour_label, behaviour_strength = approximate_predict(behaviour_model, X_behaviour)
-        elapsed_ms = (time.perf_counter() - start) * 1000
-
-        spatial_label = int(spatial_label[0])
-        behaviour_label = int(behaviour_label[0])
-        spatial_noise = spatial_label == -1
-        behaviour_noise = behaviour_label == -1
-
-        col1, col2, col3 = st.columns(3)
-        col1.metric("Spatial prediction", "Noise" if spatial_noise else f"Cluster {spatial_label}")
-        col2.metric("Behavioural prediction", "Noise" if behaviour_noise else f"Cluster {behaviour_label}")
-        col3.metric("Model inference time", f"{elapsed_ms:.2f} ms")
-
-        st.write("**Spatial membership strength:**", round(float(spatial_strength[0]), 4))
-        st.write("**Behavioural membership strength:**", round(float(behaviour_strength[0]), 4))
-
-        if spatial_noise and behaviour_noise:
-            st.warning("Both models returned noise. Prioritise for further review.")
-        elif spatial_noise:
-            st.warning("Spatial-only noise. Position does not fit the learned spatial clusters.")
-        elif behaviour_noise:
-            st.warning("Behavioural-only noise. The spatial model assigns a cluster, but the combined model does not.")
-        else:
-            st.success("Both models returned cluster assignments.")
-
-        background = data.sample(min(20000, len(data)), random_state=42)
-        fig = go.Figure()
-        fig.add_trace(go.Scattergl(
-            x=background["East_km"], y=background["North_km"],
-            mode="markers", name="Recorded AIS observations",
-            marker=dict(size=3, color="#7899AC", opacity=0.22)
-        ))
-        fig.add_trace(go.Scatter(
-            x=[east_km], y=[north_km],
-            mode="markers", name="Input observation",
-            marker=dict(size=18, symbol="star", color="#D1495B")
-        ))
-        fig.update_layout(
-            title="Input Position Relative to Historical AIS",
-            height=600, template="plotly_white",
-            xaxis_title="East displacement (km)",
-            yaxis_title="North displacement (km)"
-        )
-        fig.update_yaxes(scaleanchor="x", scaleratio=1)
-        st.plotly_chart(fig, use_container_width=True)
-
-        st.caption(
-            "This is on-demand inference using stored models, not a live AIS feed. "
-            "Membership strength is not anomaly probability."
-        )
-
-
-# ============================================================
-# 11. DATA PROCESSING PIPELINE (NEW)
-# ============================================================
-
-elif page == "Data Processing Pipeline":
-
-    st.title("Data Processing Pipeline")
-    st.caption("End-to-end AIS telemetry workflow from raw ingestion through GPU benchmarking and dashboard deployment.")
-
-    funnel_df = pd.DataFrame({
-        "Stage": [
-            "Raw AIS Observations",
-            "Model-Ready After Screening",
-            "GPU Benchmark Matrix (W09)",
-            "Validation Vessels Tracked",
-            "Candidate Corridors Identified"
-        ],
-        "Count": [35332909, 9407994, 1000000, 1378, 198]
-    })
-
-    fig_funnel = go.Figure(go.Funnel(
-        y=funnel_df["Stage"],
-        x=funnel_df["Count"],
-        textinfo="value+percent initial",
-        marker=dict(color=["#102B40", "#153C59", "#149C95", "#548BCB", "#E9A23B"])
-    ))
-    fig_funnel.update_layout(
-        title="Data Reduction & Analytical Funnel",
-        height=440,
-        template="plotly_white"
-    )
-    st.plotly_chart(fig_funnel, use_container_width=True)
-
-    st.subheader("Complete Pipeline Stage Status")
-    stages = [
-        ("1–2", "Project setup, data acquisition & audit", "Completed", "35,332,909 raw AIS rows ingested"),
-        ("3", "Data preprocessing & quality screening", "Completed", "Filtered to 9,407,994 valid observations"),
-        ("4", "Exploratory Data Analysis", "Completed", "Spatial, speed, and heading distributions"),
-        ("5A", "Feature engineering", "Completed", "AEQD projection + W09 spatio-behavioural scaling"),
-        ("5B", "Experimental sampling", "Completed", "1,000,000-row float32 matrix built"),
-        ("6A–6D", "HDBSCAN development & model confirmation", "Completed", "T03 Spatial & W09 models saved"),
-        ("7A", "CPU comparative benchmark", "Completed", "Single-threaded CPU baseline completed"),
-        ("7B", "GPU benchmark", "Completed", "RTX 2070 cuML scaled to 1,000,000 rows"),
-        ("7C", "CPU–GPU performance comparison", "Completed", "5.38× peak speedup at 100k rows"),
-        ("8A", "Temporal validation", "Completed", "Next-day generalization on 1,378 vessels"),
-        ("8B", "Traffic corridor identification", "Completed", "198 candidate maritime corridors"),
-        ("8C", "Anomalous vessel isolation", "Completed", "Joint noise screening & case rankings"),
-        ("9", "Maritime AIS Dashboard", "Completed", "Interactive Streamlit demo deployed"),
-    ]
-    stage_df = pd.DataFrame(stages, columns=["Stage", "Process", "Status", "Key Output"])
-    st.dataframe(stage_df, hide_index=True, use_container_width=True)
-
-
-# ============================================================
-# 12. MODEL COMPARISON (NEW)
-# ============================================================
-
-elif page == "Model Comparison":
-
-    st.title("Model Comparison")
-    st.caption("Compare feature configurations (T03 Spatial vs. W09 Spatio-Behavioural) and compute backends (CPU vs. GPU HDBSCAN).")
-
-    t_feat, t_hw = st.tabs([
-        "T03 Spatial vs. W09 Spatio-Behavioural",
-        "CPU vs. GPU HDBSCAN (Stage 7C)"
-    ])
-
-    with t_feat:
-        temporal = load_table("27_Temporal_Validation_Summary.csv")
-        st.dataframe(temporal.round(3), hide_index=True, use_container_width=True)
-
-        c1, c2 = st.columns(2)
-        with c1:
-            fig_cov = px.bar(
-                temporal,
-                x="Configuration",
-                y=["Validation_Coverage_Percentage", "Validation_Noise_Percentage"],
-                barmode="group",
-                title="Coverage vs. Noise Percentage by Configuration",
-                labels={"value": "Percentage (%)", "variable": "Metric"}
-            )
-            fig_cov.update_layout(template="plotly_white")
-            st.plotly_chart(fig_cov, use_container_width=True)
-
-        with c2:
-            fig_thr = px.bar(
-                temporal,
-                x="Configuration",
-                y="Inference_Throughput_Records_Per_Second",
-                color="Configuration",
-                title="Inference Throughput (records / second)",
-                text_auto=".0f"
-            )
-            fig_thr.update_layout(template="plotly_white", showlegend=False)
-            st.plotly_chart(fig_thr, use_container_width=True)
-
-    with t_hw:
-        comp_df, _ = load_gpu_benchmarks()
-
-        c1, c2 = st.columns(2)
-        with c1:
-            fig_ari = px.line(
-                comp_df,
-                x="Records",
-                y=["ARI_All", "ARI_Joint_Clustered", "Clustered_Jaccard"],
-                markers=True,
-                title="CPU vs. GPU Clustering Agreement",
-                labels={"value": "Score", "variable": "Metric"}
-            )
-            fig_ari.update_yaxes(range=[0.7, 1.05])
-            fig_ari.update_layout(template="plotly_white")
-            st.plotly_chart(fig_ari, use_container_width=True)
-
-        with c2:
-            noise_melt = comp_df.melt(
-                id_vars="Records",
-                value_vars=["CPU_Noise_Percentage", "GPU_Noise_Percentage"],
-                var_name="Device",
-                value_name="Noise (%)"
-            )
-            noise_melt["Device"] = noise_melt["Device"].replace({
-                "CPU_Noise_Percentage": "CPU HDBSCAN",
-                "GPU_Noise_Percentage": "GPU cuML HDBSCAN"
-            })
-            fig_noise = px.bar(
-                noise_melt,
-                x=noise_melt["Records"].map(lambda x: f"{int(x):,}"),
-                y="Noise (%)",
-                color="Device",
-                barmode="group",
-                title="Noise Percentage Comparison (CPU vs. GPU)",
-                labels={"x": "Records"}
-            )
-            fig_noise.update_layout(template="plotly_white")
-            st.plotly_chart(fig_noise, use_container_width=True)
-
-        st.dataframe(comp_df.round(4), hide_index=True, use_container_width=True)
-
-
-# ============================================================
-# 13. CPU & GPU PERFORMANCE BENCHMARK (STAGES 7A, 7B, 7C)
-# ============================================================
-
-elif page == "Performance Benchmark":
-
-    st.title("Computational Performance Benchmark")
-    st.caption(
-        "Stages 7A (CPU), 7B (GPU Scalability), and 7C (CPU–GPU Comparison) · "
-        "NVIDIA GeForce RTX 2070 (8 GB VRAM) via WSL2 Ubuntu | RAPIDS cuML"
-    )
-
-    tab_cpu, tab_compare, tab_gpu = st.tabs([
-        "Stage 7A: CPU Benchmark",
-        "Stage 7C: CPU vs. GPU Comparison",
-        "Stage 7B: GPU Scalability (250k–1M)"
-    ])
-
-    with tab_cpu:
-        benchmark = load_table("26_CPU_Comparative_Benchmark_Summary.csv")
-        runtime_fig = px.line(
-            benchmark.sort_values("Records"),
-            x="Records", y="Median_Training_Time_Seconds",
-            color="Model", markers=True,
-            title="CPU Training Time Comparison"
-        )
-        runtime_fig.update_layout(template="plotly_white")
-
-        memory_fig = px.line(
-            benchmark.sort_values("Records"),
-            x="Records", y="Median_Peak_RSS_MiB",
-            color="Model", markers=True,
-            title="CPU Peak Memory Comparison"
-        )
-        memory_fig.update_layout(template="plotly_white")
-
-        col1, col2 = st.columns(2)
-        with col1:
-            st.plotly_chart(runtime_fig, use_container_width=True)
-        with col2:
-            st.plotly_chart(memory_fig, use_container_width=True)
-
-        st.subheader("CPU benchmark results")
-        st.dataframe(benchmark.round(4), hide_index=True, use_container_width=True)
-
-    with tab_compare:
-        comp_df, _ = load_gpu_benchmarks()
-        row_100k = comp_df[comp_df["Records"] == 100000].iloc[0]
-
-        k1, k2, k3, k4 = st.columns(4)
-        k1.metric("Peak speedup (100k)", f"{row_100k['Fit_Speedup_CPU_over_GPU']:.2f}×")
-        k2.metric("100k GPU fit time", f"{row_100k['GPU_Median_Fit_Seconds']:.2f} s")
-        k3.metric("100k CPU fit time", f"{row_100k['CPU_Median_Fit_Seconds']:.2f} s")
-        k4.metric("100k ARI (Joint Clustered)", f"{row_100k['ARI_Joint_Clustered']:.3f}")
-
-        time_melt = comp_df.melt(
-            id_vars="Records",
-            value_vars=["CPU_Median_Fit_Seconds", "GPU_Median_Fit_Seconds"],
-            var_name="Device",
-            value_name="Median Fit Time (s)"
-        )
-        time_melt["Device"] = time_melt["Device"].replace({
-            "CPU_Median_Fit_Seconds": "CPU (1 thread)",
-            "GPU_Median_Fit_Seconds": "GPU (RTX 2070 cuML)"
-        })
-
-        fig_time = px.line(
-            time_melt, x="Records", y="Median Fit Time (s)",
-            color="Device", markers=True,
-            title="Matched CPU vs. GPU Fit Time (10k–100k)"
-        )
-        fig_time.update_layout(template="plotly_white")
-
-        fig_speedup = px.bar(
-            comp_df,
-            x=comp_df["Records"].map(lambda x: f"{int(x):,}"),
-            y="Fit_Speedup_CPU_over_GPU",
-            text=comp_df["Fit_Speedup_CPU_over_GPU"].map(lambda x: f"{x:.2f}×"),
-            labels={"x": "Records", "Fit_Speedup_CPU_over_GPU": "Speedup (CPU / GPU)"},
-            title="GPU Speedup Factor Over Single-Threaded CPU"
-        )
-        fig_speedup.add_hline(y=1.0, line_dash="dash", line_color="#D1495B", annotation_text="Break-even (1.0×)")
-        fig_speedup.update_traces(textposition="outside", marker_color="#149C95")
-        fig_speedup.update_layout(template="plotly_white")
-
-        c1, c2 = st.columns(2)
-        with c1:
-            st.plotly_chart(fig_time, use_container_width=True)
-        with c2:
-            st.plotly_chart(fig_speedup, use_container_width=True)
-
-        st.subheader("Stage 7C comparison table")
-        st.dataframe(comp_df.round(4), hide_index=True, use_container_width=True)
-
-    with tab_gpu:
-        _, scale_df = load_gpu_benchmarks()
-        row_1m = scale_df[scale_df["Records"] == 1000000].iloc[0]
-
-        g1, g2, g3, g4 = st.columns(4)
-        g1.metric("1M GPU fit time", f"{row_1m['Median_Training_Time_Seconds']:.1f} s")
-        g2.metric("1M throughput", f"{row_1m['Median_Training_Throughput']:,.0f} rows/s")
-        g3.metric("1M peak VRAM", f"{row_1m['Median_GPU_Device_Used_VRAM_Peak_MiB']:.0f} MiB")
-        g4.metric("1M clusters found", f"{int(row_1m['Clusters']):,}")
-
-        fig_scale = px.line(
-            scale_df, x="Records", y="Median_Training_Time_Seconds",
-            markers=True,
-            text=scale_df["Median_Training_Time_Seconds"].map(lambda x: f"{x:.1f}s"),
-            title="GPU HDBSCAN Fit Time Scaling (250k–1M)",
-            labels={"Median_Training_Time_Seconds": "Median Fit Time (s)"}
-        )
-        fig_scale.update_traces(textposition="top center", line_color="#149C95")
-        fig_scale.update_layout(template="plotly_white")
-
-        fig_vram = go.Figure()
-        fig_vram.add_trace(go.Bar(
-            name="Peak Used VRAM (MiB)",
-            x=scale_df["Records"].map(lambda x: f"{int(x):,}"),
-            y=scale_df["Median_GPU_Device_Used_VRAM_Peak_MiB"],
-            text=scale_df["Median_GPU_Device_Used_VRAM_Peak_MiB"].map(lambda x: f"{x:.0f} MiB"),
-            textposition="outside", marker_color="#153C59"
-        ))
-        fig_vram.add_trace(go.Bar(
-            name="VRAM Increase (MiB)",
-            x=scale_df["Records"].map(lambda x: f"{int(x):,}"),
-            y=scale_df["Median_GPU_Device_Used_VRAM_Increase_MiB"],
-            text=scale_df["Median_GPU_Device_Used_VRAM_Increase_MiB"].map(lambda x: f"{x:.0f} MiB"),
-            textposition="outside", marker_color="#548BCB"
-        ))
-        fig_vram.update_layout(
-            barmode="group",
-            title="GPU VRAM Usage (8,192 MiB Total)",
-            xaxis_title="Records",
-            yaxis_title="Memory (MiB)",
-            template="plotly_white"
-        )
-
-        s1, s2 = st.columns(2)
-        with s1:
-            st.plotly_chart(fig_scale, use_container_width=True)
-        with s2:
-            st.plotly_chart(fig_vram, use_container_width=True)
-
-        st.subheader("Stage 7B GPU scalability table")
-        st.dataframe(scale_df.round(4), hide_index=True, use_container_width=True)
+    render_page_footer(page)
